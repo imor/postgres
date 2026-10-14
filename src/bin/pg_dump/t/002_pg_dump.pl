@@ -2043,6 +2043,29 @@ my %tests = (
 		},
 	},
 
+	'COPY test_table_identity_dropped' => {
+		create_order => 54,
+		create_sql =>
+		  'INSERT INTO dump_test.test_table_identity_dropped (col2) VALUES (\'test\');',
+		regexp => qr/^
+			\QCOPY dump_test.test_table_identity_dropped (col2) FROM stdin;\E
+			\ntest\n\\\.\n
+			/xm,
+		like => {
+			%full_runs,
+			%dump_test_schema_runs,
+			data_only => 1,
+			no_schema => 1,
+			section_data => 1,
+		},
+		unlike => {
+			binary_upgrade => 1,
+			exclude_dump_test_schema => 1,
+			schema_only => 1,
+			only_dump_measurement => 1,
+		},
+	},
+
 	'INSERT INTO test_table' => {
 		regexp => qr/^
 			(?:INSERT\ INTO\ dump_test\.test_table\ \(col1,\ col2,\ col3,\ col4\)\ VALUES\ \(\d,\ NULL,\ NULL,\ NULL\);\n){9}
@@ -2098,6 +2121,28 @@ my %tests = (
 		regexp =>
 		  qr/^\QINSERT INTO dump_test.test_table_identity (col1, col2) OVERRIDING SYSTEM VALUE VALUES (1, 'test');\E/m,
 		like => { column_inserts => 1, },
+	},
+
+	'INSERT INTO test_table_identity_dropped' => {
+		regexp =>
+		  qr/^\QINSERT INTO dump_test.test_table_identity_dropped (col2) VALUES ('test');\E/m,
+		like => { column_inserts => 1, },
+	},
+
+	'INSERT INTO test_table_identity_dropped (no column list)' => {
+		regexp =>
+		  qr/^\QINSERT INTO dump_test.test_table_identity_dropped VALUES ('test');\E/m,
+		like => { inserts => 1, },
+	},
+
+	'OVERRIDING SYSTEM VALUE for dropped identity column' => {
+		regexp => qr/^
+			\QINSERT INTO dump_test.test_table_identity_dropped\E
+			.*\QOVERRIDING SYSTEM VALUE\E
+			/xm,
+
+		# the table has no identity column anymore, so this must never appear
+		like => {},
 	},
 
 	'CREATE ROLE regress_dump_test_role' => {
@@ -3172,18 +3217,6 @@ my %tests = (
 		},
 	},
 
-	'CREATE PROPERTY GRAPH propgraph' => {
-		create_order => 20,
-		create_sql => 'CREATE PROPERTY GRAPH dump_test.propgraph;',
-		regexp => qr/^
-			\QCREATE PROPERTY GRAPH dump_test.propgraph\E;
-			/xm,
-		like =>
-		  { %full_runs, %dump_test_schema_runs, section_pre_data => 1, },
-		unlike =>
-		  { exclude_dump_test_schema => 1, only_dump_measurement => 1, },
-	},
-
 	'CREATE PUBLICATION pub1' => {
 		create_order => 50,
 		create_sql => 'CREATE PUBLICATION pub1;',
@@ -3881,6 +3914,28 @@ my %tests = (
 		},
 	},
 
+	'CREATE TABLE test_table_identity_dropped' => {
+		create_order => 3,
+		create_sql => 'CREATE TABLE dump_test.test_table_identity_dropped (
+						   col1 int generated always as identity,
+						   col2 text
+					   );
+					   ALTER TABLE dump_test.test_table_identity_dropped
+						   DROP COLUMN col1;',
+		regexp => qr/^
+			\QCREATE TABLE dump_test.test_table_identity_dropped (\E\n
+			\s+\Qcol2 text\E\n
+			\);
+			/xm,
+		like =>
+		  { %full_runs, %dump_test_schema_runs, section_pre_data => 1, },
+		unlike => {
+			binary_upgrade => 1,
+			exclude_dump_test_schema => 1,
+			only_dump_measurement => 1,
+		},
+	},
+
 	'CREATE TABLE test_table_generated' => {
 		create_order => 3,
 		create_sql => 'CREATE TABLE dump_test.test_table_generated (
@@ -3967,6 +4022,31 @@ my %tests = (
 		regexp => qr/^
 			\QALTER INDEX dump_test.index_with_stats ALTER COLUMN 1 SET STATISTICS 400;\E\n
 			\QALTER INDEX dump_test.index_with_stats ALTER COLUMN 3 SET STATISTICS 500;\E\n
+			/xms,
+		like =>
+		  { %full_runs, %dump_test_schema_runs, section_post_data => 1, },
+		unlike => {
+			exclude_dump_test_schema => 1,
+			only_dump_measurement => 1,
+		},
+	},
+
+	'CREATE TABLE table_with_constraint_stats' => {
+		create_order => 98,
+		create_sql => 'CREATE TABLE dump_test.table_constraint_stats (
+						   col1 int,
+						   col2 int);
+						 ALTER TABLE dump_test.table_constraint_stats
+						   ADD CONSTRAINT ex_with_stats
+						   EXCLUDE USING btree ((col1 + 1) WITH =,
+							 col1 WITH =, (col2 + 1) WITH =);
+						 ALTER INDEX dump_test.ex_with_stats
+						   ALTER COLUMN 1 SET STATISTICS 100;
+						 ALTER INDEX dump_test.ex_with_stats
+						   ALTER COLUMN 3 SET STATISTICS 200;',
+		regexp => qr/^
+			\QALTER INDEX dump_test.ex_with_stats ALTER COLUMN 1 SET STATISTICS 100;\E\n
+			\QALTER INDEX dump_test.ex_with_stats ALTER COLUMN 3 SET STATISTICS 200;\E\n
 			/xms,
 		like =>
 		  { %full_runs, %dump_test_schema_runs, section_post_data => 1, },
@@ -4549,22 +4629,6 @@ my %tests = (
 						   TO regress_dump_test_role;',
 		regexp => qr/^
 			\QGRANT INSERT(col1) ON TABLE dump_test.test_second_table TO regress_dump_test_role;\E
-			/xm,
-		like =>
-		  { %full_runs, %dump_test_schema_runs, section_pre_data => 1, },
-		unlike => {
-			exclude_dump_test_schema => 1,
-			no_privs => 1,
-			only_dump_measurement => 1,
-		},
-	},
-
-	'GRANT SELECT ON PROPERTY GRAPH propgraph' => {
-		create_order => 21,
-		create_sql =>
-		  'GRANT SELECT ON PROPERTY GRAPH dump_test.propgraph TO regress_dump_test_role;',
-		regexp => qr/^
-			\QGRANT ALL ON PROPERTY GRAPH dump_test.propgraph TO regress_dump_test_role;\E
 			/xm,
 		like =>
 		  { %full_runs, %dump_test_schema_runs, section_pre_data => 1, },

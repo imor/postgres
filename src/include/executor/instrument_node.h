@@ -98,13 +98,16 @@ AccumulateIOStats(IOStats *dst, IOStats *src)
 
 
 /* ---------------------
- *	Instrumentation information for indexscans (amgettuple and amgetbitmap)
+ *	Instrumentation information for index scans (used by all AM interfaces)
  * ---------------------
  */
 typedef struct IndexScanInstrumentation
 {
 	/* Index search count (incremented with pgstat_count_index_scan call) */
 	uint64		nsearches;
+
+	/* Table tuples fetched count (incremented during index-only scans) */
+	uint64		ntabletuplefetches;
 } IndexScanInstrumentation;
 
 /*
@@ -168,6 +171,27 @@ typedef struct SharedMemoizeInfo
 	int			num_workers;
 	MemoizeInstrumentation sinstrument[FLEXIBLE_ARRAY_MEMBER];
 } SharedMemoizeInfo;
+
+
+/* ---------------------
+ *	Instrumentation information for Material
+ * ---------------------
+ */
+typedef struct MaterialInstrumentation
+{
+	int64		maxSpaceUsed;	/* peak memory/disk usage in bytes, or 0 if no
+								 * tuplestore was created */
+	bool		usedDisk;		/* did the tuplestore spill to disk? */
+} MaterialInstrumentation;
+
+/*
+ * Shared memory container for per-worker material information
+ */
+typedef struct SharedMaterialInfo
+{
+	int			num_workers;
+	MaterialInstrumentation sinstrument[FLEXIBLE_ARRAY_MEMBER];
+} SharedMaterialInfo;
 
 
 /* ---------------------

@@ -70,10 +70,10 @@
 
  <para>
   The <productname>PostgreSQL</productname> core covers parts 1, 2, 9,
-  11, 14, and 16.  Part 3 is covered by the ODBC driver, and part 13 is
+  11, and 14.  Part 3 is covered by the ODBC driver, and part 13 is
   covered by the PL/Java plug-in, but exact conformance is currently
   not being verified for these components.  There are currently no
-  implementations of parts 4, 10, and 15
+  implementations of parts 4, 10, 15, and 16
   for <productname>PostgreSQL</productname>.
  </para>
 
@@ -389,9 +389,9 @@
       The differences highlighted here are not all of them. In XQuery and
       the 2.0 and later versions of XPath, there is an XPath 1.0 compatibility
       mode, and the W3C lists of
-      <ulink url='https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#xpath1-compatibility'>function library changes</ulink>
+      <ulink url="https://www.w3.org/TR/2010/REC-xpath-functions-20101214/#xpath1-compatibility">function library changes</ulink>
       and
-      <ulink url='https://www.w3.org/TR/xpath20/#id-backwards-compatibility'>language changes</ulink>
+      <ulink url="https://www.w3.org/TR/xpath20/#id-backwards-compatibility">language changes</ulink>
       applied in that mode offer a more complete (but still not exhaustive)
       account of the differences.  The compatibility mode cannot make the
       later languages exactly equivalent to XPath 1.0.

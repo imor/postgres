@@ -248,6 +248,14 @@ typedef struct VacuumParams
 	 * disabled.
 	 */
 	int			nworkers;
+
+	/*
+	 * When vacuuming a TOAST table, this holds the main table's storage
+	 * parameters (or NULL if it doesn't have any).  If a storage parameter is
+	 * unset on the TOAST table but _is_ set on the main table, we use the
+	 * main table's setting.
+	 */
+	const struct StdRdOptions *main_relopts;
 } VacuumParams;
 
 /*
@@ -424,6 +432,7 @@ extern void parallel_vacuum_cleanup_all_indexes(ParallelVacuumState *pvs,
 												PVWorkerStats *wstats);
 extern void parallel_vacuum_update_shared_delay_params(void);
 extern void parallel_vacuum_propagate_shared_delay_params(void);
+extern void parallel_vacuum_refresh_cost_params(void);
 extern void parallel_vacuum_main(dsm_segment *seg, shm_toc *toc);
 
 /* in commands/analyze.c */

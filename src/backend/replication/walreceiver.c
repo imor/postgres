@@ -158,6 +158,7 @@ WalReceiverMain(const void *startup_data, size_t startup_data_len)
 	char	   *tmp_conninfo;
 	char		slotname[NAMEDATALEN];
 	bool		is_temp_slot;
+	bool		temp_slot_created = false;
 	XLogRecPtr	startpoint;
 	TimeLineID	startpointTLI;
 	TimeLineID	primaryTLI;
@@ -431,17 +432,25 @@ WalReceiverMain(const void *startup_data, size_t startup_data_len)
 		WalRcvFetchTimeLineHistoryFiles(startpointTLI, primaryTLI);
 
 		/*
-		 * Create temporary replication slot if requested, and update slot
-		 * name in shared memory.  (Note the slot name cannot already be set
-		 * in this case.)
+		 * Create a temporary replication slot if requested.  This only needs
+		 * to be done for the first streaming attempt on this connection
+		 * because the slot remains available while this connection is reused
+		 * for later streaming attempts.  Update the slot name in shared
+		 * memory each time because RequestXLogStreaming() clears it when
+		 * restarting streaming.
 		 */
 		if (is_temp_slot)
 		{
-			snprintf(slotname, sizeof(slotname),
-					 "pg_walreceiver_%lld",
-					 (long long int) walrcv_get_backend_pid(wrconn));
+			if (!temp_slot_created)
+			{
+				snprintf(slotname, sizeof(slotname),
+						 "pg_walreceiver_%lld",
+						 (long long int) walrcv_get_backend_pid(wrconn));
 
-			walrcv_create_slot(wrconn, slotname, true, false, false, 0, NULL);
+				walrcv_create_slot(wrconn, slotname, true, false, false, 0, NULL);
+
+				temp_slot_created = true;
+			}
 
 			SpinLockAcquire(&walrcv->mutex);
 			strlcpy(walrcv->slotname, slotname, NAMEDATALEN);
@@ -1187,8 +1196,8 @@ XLogWalRcvClose(XLogRecPtr recptr, TimeLineID tli)
  * The message is sent if 'force' is set, if enough time has passed since the
  * last update to reach wal_receiver_status_interval, or if WAL locations have
  * advanced since the previous status update. If wal_receiver_status_interval
- * is disabled and 'force' is false, this function does nothing. Set 'force' to
- * send the message unconditionally.
+ * is disabled and neither 'force' nor 'checkApply' is set, this function does
+ * nothing. Set 'force' to send the message unconditionally.
  *
  * Whether WAL locations are considered "advanced" depends on 'checkApply'.
  * If 'checkApply' is false, only the write and flush locations are checked.
@@ -1213,10 +1222,11 @@ XLogWalRcvSendReply(bool force, bool requestReply, bool checkApply)
 	TimestampTz now;
 
 	/*
-	 * If the user doesn't want status to be reported to the primary, be sure
-	 * to exit before doing anything at all.
+	 * If status reporting is disabled, skip non-forced replies unless the
+	 * startup process has requested an apply notification.  Backends waiting
+	 * with synchronous_commit = remote_apply depend on these notifications.
 	 */
-	if (!force && wal_receiver_status_interval <= 0)
+	if (!force && !checkApply && wal_receiver_status_interval <= 0)
 		return;
 
 	/* Get current timestamp. */
